@@ -1,0 +1,100 @@
+#!/bin/sh
+# Entware init script. Foreground Go process, no shell evaluation of config.
+set -eu
+PATH=/opt/sbin:/opt/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+umask 077
+bin=/opt/sbin/ipbankeen
+dir=/opt/etc/ipbankeen
+pidfile=$dir/service.pid
+lock=/tmp/ipbankeen.control.lock
+
+fail() { echo "IPBanKeen: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || fail 'Требуются права root.'
+[ -d "$dir" ] && [ ! -L "$dir" ] || fail 'Проверьте каталог настроек.'
+[ ! -L "$pidfile" ] || fail 'Неверный PID-файл.'
+
+# install.sh holds this same lock across stop, replacement and start.
+if mkdir "$lock" 2>/dev/null; then
+    trap 'rmdir "$lock" 2>/dev/null || :' EXIT
+    trap 'exit 1' HUP INT TERM
+elif [ ! -d "$lock" ] || [ -L "$lock" ] || [ ! -f "$lock/installer" ] ||
+     [ "$(cat "$lock/installer")" != "${PPID:-none}" ]; then
+    fail 'Идёт другое действие с IPBanKeen.'
+fi
+
+birth() {
+    # Field 22, kernel process start ticks. Only called for this binary.
+    awk '{print $22}' "/proc/$1/stat" 2>/dev/null
+}
+
+ours() {
+    case "$1" in ''|*[!0-9]*|0|1) return 1;; esac
+    [ -n "$2" ] &&
+    [ "$(readlink "/proc/$1/exe" 2>/dev/null)" = "$(readlink -f "$bin")" ] &&
+    [ "$(birth "$1")" = "$2" ] &&
+    [ "$(tr '\000' '\n' < "/proc/$1/cmdline" 2>/dev/null | sed -n '2p')" = serve ]
+}
+
+running() {
+    [ -f "$pidfile" ] && read -r pid ticks < "$pidfile" && ours "$pid" "$ticks"
+}
+
+validate_bind() {
+    # Explicit private IPv4 only. Never expose the dashboard on a wildcard.
+    case "$addr" in ''|*[!0-9.:]*) fail 'Недопустимый адрес панели.';; esac
+    printf '%s\n' "$addr" | awk -F '[.:]' '
+        NF != 5 || $0 !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$/ {exit 1}
+        {for (i=1;i<=5;i++) if ($i ~ /^0[0-9]/ || $i > (i==5?65535:255)) exit 1}
+        $5<1 {exit 1}
+        $1==10 || ($1==192 && $2==168) || ($1==172 && $2>=16 && $2<=31) ||
+        ($1==127 && $2==0 && $3==0 && $4==1) {exit 0}
+        {exit 1}
+    ' || fail 'Допустим адрес 127.0.0.1 или LAN IPv4 и порт.'
+}
+
+start() {
+    if running; then echo "IPBanKeen работает, PID $pid."; return 0; fi
+    [ -x "$bin" ] && [ ! -L "$bin" ] || fail 'Не найден исполняемый файл.'
+    [ -f "$dir/state.json" ] && [ ! -L "$dir/state.json" ] || fail 'Выполните установку.'
+    [ -f "$dir/bind" ] && [ ! -L "$dir/bind" ] || fail 'Нет адреса панели.'
+    addr=$(cat "$dir/bind")
+    validate_bind
+    "$bin" serve -live -bind "$addr" </dev/null >/dev/null 2>&1 &
+    pid=$!
+    ticks=$(birth "$pid") || fail 'Служба завершилась при запуске.'
+    if ! printf '%s %s\n' "$pid" "$ticks" > "$pidfile"; then
+        if ours "$pid" "$ticks"; then kill -TERM "$pid"; fi
+        fail 'Не удалось сохранить PID.'
+    fi
+    sleep 2
+    if ! running; then
+        rm -f "$pidfile"
+        fail 'Служба не запустилась. Проверьте адрес, порт и настройки.'
+    fi
+    echo "IPBanKeen запущен, PID $pid."
+}
+
+stop() {
+    if running; then
+        kill -TERM "$pid" || ! ours "$pid" "$ticks" || fail 'Не удалось остановить службу.'
+        n=0
+        while ours "$pid" "$ticks"; do
+            [ "$n" -lt 20 ] || fail 'Служба не завершилась. Принудительная остановка отменена.'
+            n=$((n+1))
+            sleep 1
+        done
+    fi
+    rm -f "$pidfile"
+    echo 'IPBanKeen остановлен. Правила не удалены.'
+}
+
+case "${1:-}" in
+    check-bind) addr=${2:-}; validate_bind;;
+    start) start;;
+    stop) stop;;
+    restart) stop; start;;
+    status|check)
+        if running; then echo "IPBanKeen работает, PID $pid."; else echo 'IPBanKeen остановлен.'; exit 3; fi;;
+    *) fail 'Использование: S95ipbankeen start|stop|restart|status';;
+esac

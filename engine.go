@@ -134,7 +134,7 @@ func (a *agent) install(c Config, source map[string]lease, boot bool) error {
 		}
 	}
 	ls := a.active(c, source)
-	if c.Server || a.cfg.Server || boot {
+	if c.Server || a.cfg.Server || boot || a.retry {
 		if err = a.reconcile(c, ls, true); err != nil {
 			if next != nil {
 				_ = next.Close()

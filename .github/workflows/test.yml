@@ -5,6 +5,28 @@ on:
 permissions:
   contents: read
 jobs:
+  panel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install playwright==1.56.0
+          go build -o ipbk-preview .
+          "$RUNNER_TEMP/venv/bin/python" tests/ui.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-preview
+          path: '*-preview.png'
+          retention-days: 7
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 12

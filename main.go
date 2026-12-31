@@ -96,13 +96,12 @@ func launch(ctx context.Context, path string, d Disk, b netip.AddrPort, live boo
 			}
 		}
 	}
-	a := &agent{path: path, disk: d, cfg: d.Config, live: live, panelPort: int(b.Port()), ctx: ctx, revision: 1}
-	// Keep the control plane available for recovery if a WAN interface or
-	// extension is temporarily missing at boot. Never show a false green state.
-	if err := a.install(d.Config, nil, true); err != nil {
-		a.retry = true
-		a.setStatus("Ошибка запуска · " + err.Error())
+	ln, err := net.Listen("tcp4", b.String())
+	if err != nil {
+		return err
 	}
+	defer ln.Close()
+	a := &agent{path: path, disk: d, cfg: d.Config, live: live, panelPort: int(b.Port()), ctx: ctx, revision: 1}
 	serve := &http.Server{Handler: newPanel(a, b), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	if !b.Addr().IsLoopback() {
 		pair, err := panelPair(path, b.Addr())
@@ -111,10 +110,14 @@ func launch(ctx context.Context, path string, d Disk, b netip.AddrPort, live boo
 		}
 		serve.TLSConfig = &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13}
 	}
-	ln, err := net.Listen("tcp4", b.String())
-	if err != nil {
-		return err
+	// Keep the control plane available for recovery if a WAN interface or
+	// extension is temporarily missing at boot. Never show a false green state.
+	a.mu.Lock()
+	if err := a.install(d.Config, nil, true); err != nil {
+		a.retry = true
+		a.setStatus("Ошибка запуска · " + err.Error())
 	}
+	a.mu.Unlock()
 	go a.run()
 	go func() { <-ctx.Done(); _ = serve.Close() }()
 	if b.Addr().IsLoopback() {
