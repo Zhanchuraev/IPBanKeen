@@ -172,7 +172,8 @@ async function mutate(path) {
     const updated = await api(path,body);
     if(path === 'logout') return showLogin();
     accept(updated);
-    toast(({apply:updated.pending ? 'Проверьте доступ и подтвердите настройки.' : 'Настройки сохранены.',
+    if(updated.pending) $('#toast').hidden=true;
+    else toast(({apply:'Настройки сохранены.',
       revert:'Предыдущие настройки восстановлены.', confirm:'Настройки подтверждены.', ping:'Проверка завершена.'})[path]);
   } catch(e) {
     if(state) {
@@ -226,8 +227,8 @@ function overview() {
   const c = cleanConfig(state.config);
   const live = state.mode === 'live';
   return `<div class="summary">${[
-    ['ports','Сервер',c.server ? (live ? 'Включён' : 'На стенде') : 'Выключен',
-      c.server ? `TCP ${c.control}` : 'Защита портов',c.server],
+    ['ports','Сервер',state.fault ? 'Нужна проверка' : c.server ? (live ? 'Включён' : 'На стенде') : 'Выключен',
+      c.server ? `TCP ${c.control}` : 'Защита портов',c.server && !state.fault],
     ['devices','Устройства',`${(state.leases||[]).length} из ${c.devices.length}`,
       'С активным доступом',!!state.leases?.length],
     ['client','Клиент',c.client ? 'Включён' : 'Выключен',
@@ -338,8 +339,8 @@ function updateBars() {
   } else if(state.pending) {
     content = 'Откройте новое подключение с доверенного устройства. Без подтверждения вернутся прежние настройки.';
   }
-  box.hidden = !content && !preview;
-  box.innerHTML = preview + (content ? `<div class="warning">${content}</div>` : '');
+  box.hidden = !content && !preview && !state.fault;
+  box.innerHTML = preview + (state.fault ? `<div class="warning">${esc(state.firewall)}</div>` : '') + (content ? `<div class="warning">${content}</div>` : '');
   bar.hidden = !(dirty || state.pending || conflict);
   const kind = conflict ? 'conflict' : state.pending ? 'pending' : dirty ? 'dirty' : '';
   if(bar.dataset.kind !== kind){

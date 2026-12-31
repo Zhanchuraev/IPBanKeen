@@ -49,6 +49,7 @@ jobs:
             IPBK_NETNS_TEST=1 ./ipbk.test -test.run "^TestLinuxFirewallIntegration$" -test.v
           ' | tee netfilter.log
           grep -q '^--- PASS: TestLinuxFirewallIntegration' netfilter.log
+          sudo unshare --net bash tests/traffic.sh
       - name: Check portable builds
         run: |
           export CGO_ENABLED=0 GOOS=linux GOMIPS=softfloat GOARM=7

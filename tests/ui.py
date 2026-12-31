@@ -48,6 +48,17 @@ def smoke(base, password):
         page.click('[data-action="apply"]')
         page.click('[data-action="revert"]')
         expect(page.locator('[name="scope"][value="selected"]')).to_be_checked()
+        for section, address in [('white','192.0.2.0/24'),('black','198.51.100.8')]:
+            page.goto(base + '#' + section)
+            page.locator('#search').wait_for()
+            page.click('[data-action="add"]')
+            page.fill('[name="address"]',address)
+            page.fill('[name="name"]','Test office')
+            page.click('#modal-ok')
+            page.click('[data-action="apply"]')
+            page.click('[data-action="confirm"]')
+            page.wait_for_selector('[data-action="confirm"]', state='hidden')
+            expect(page.locator('tbody')).to_contain_text(address)
         for section in ['white','black','client','devices','log','overview']:
             page.goto(base + '#' + section)
             expect(page.locator('h1:visible')).to_be_visible()

@@ -166,7 +166,7 @@ func (a *agent) install(c Config, source map[string]lease, boot bool) error {
 			}
 		}()
 	}
-	if boot || a.cfg.Client != c.Client || a.cfg.Invitation != c.Invitation {
+	if boot || a.clientStatus == "" || a.cfg.Client != c.Client || a.cfg.Invitation != c.Invitation {
 		a.nextPing = time.Time{}
 		a.clientStatus = "Клиент выключен"
 		if c.Client {
@@ -230,6 +230,12 @@ func (a *agent) change(c Config) error {
 	trial := a.cfg.Server || c.Server
 	before := maps.Clone(a.leases)
 	if !trial {
+		if a.retry {
+			if err := a.reconcile(a.cfg, a.leases, true); err != nil {
+				return err
+			}
+			a.retry = false
+		}
 		if err := a.save(c); err != nil {
 			return err
 		}
@@ -256,6 +262,7 @@ func (a *agent) rollback() error {
 	// Never retain an IP newly granted during a cancelled trial.
 	if err := a.install(a.disk.Config, a.previous, false); err != nil {
 		a.pending = time.Now().Add(-time.Second)
+		a.retry = true
 		a.setStatus("Ошибка отката, повторяю восстановление")
 		return err
 	}
@@ -382,6 +389,6 @@ func (a *agent) snapshot() map[string]any {
 	if a.cfg.Server {
 		invite, _ = a.disk.ID.Invite(a.cfg.Host, a.cfg.Control)
 	}
-	return map[string]any{"mode": mode, "version": version, "log": a.log, "leases": rows, "token": a.disk.ID.Token(), "invite": invite,
+	return map[string]any{"mode": mode, "version": version, "log": a.log, "leases": rows, "token": a.disk.ID.Token(), "invite": invite, "fault": a.retry,
 		"interfaces": devicesAvailable(), "pending": seconds(a.pending), "config": a.cfg, "revision": a.revision, "clientStatus": a.clientStatus, "firewall": a.status}
 }
