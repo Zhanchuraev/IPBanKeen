@@ -3,6 +3,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/netip"
@@ -135,4 +137,82 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM if proto=="tcp" else socke
 		t.Fatal(err)
 	}
 	probe(4, 46002, "tcp", true)
+	// Real signed heartbeat across the veth pair. Only a temporary file
+	// under t.TempDir carries the synthetic test device identity.
+	a, _ := fixture(t)
+	a.live = true
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.ctx = ctx
+	id := testWireID(t)
+	cfg := Config{Server: true, Control: 47443, Host: "192.0.2.1", WAN: []string{"testwan"}, All: true, Devices: []Device{{Name: "Desktop", Token: id.Token(), Enabled: true}}}
+	if err = a.change(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err = a.confirm(); err != nil {
+		t.Fatal(err)
+	}
+	probe(2, 46002, "tcp", false)
+	inv, err := a.disk.ID.Invite(cfg.Host, cfg.Control)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := t.TempDir() + "/test.json"
+	buf, _ := json.Marshal(trafficFixture{ID: id, Invitation: inv})
+	if err = os.WriteFile(file, buf, 0600); err != nil {
+		t.Fatal(err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := client("env", "IPBK_FIXTURE="+file, exe, "-test.run=^TestIsolatedTrustedClient$", "-test.v")
+	if err != nil || !strings.Contains(out, "--- PASS: TestIsolatedTrustedClient") {
+		t.Fatalf("heartbeat failed %v %s", err, out)
+	}
+	probe(2, 46002, "tcp", true)
+	probe(2, 46001, "udp", true)
+	probe(4, 46002, "tcp", false)
+	cfg.Devices = nil
+	a.mu.Lock()
+	err = a.change(cfg)
+	a.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe(2, 46002, "tcp", false)
+	t.Log("registered a device, verified its IP through TLS, allowed TCP/UDP and revoked access")
+}
+
+type trafficFixture struct {
+	ID         Identity
+	Invitation string
+}
+
+func TestIsolatedTrustedClient(t *testing.T) {
+	file := os.Getenv("IPBK_FIXTURE")
+	if file == "" {
+		t.Skip("requires nested private network namespaces")
+	}
+	host, _ := os.Readlink("/proc/1/ns/net")
+	self, _ := os.Readlink("/proc/self/ns/net")
+	if host == "" || self == "" || host == self {
+		t.Fatal("requires a disposable namespace")
+	}
+	buf, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c trafficFixture
+	if json.Unmarshal(buf, &c) != nil || c.ID.Validate() != nil {
+		t.Fatal("invalid fixture")
+	}
+	addr, err := endpoint(c.Invitation)
+	if err != nil || addr != "192.0.2.1:47443" {
+		t.Fatal("unexpected target")
+	}
+	ip, err := c.ID.Ping(context.Background(), c.Invitation)
+	if err != nil || ip.String() != "192.0.2.2" {
+		t.Fatalf("confirmation: %v %v", ip, err)
+	}
 }

@@ -333,20 +333,22 @@ func fwEqual(x, y fwState) bool {
 			if line == y.rules[i][j] {
 				continue
 			}
-			// Different xt_time releases may omit trailing zeroes in a
-			// date. Compare the parsed UTC instants and both rule halves.
+			// Different xt_time releases may omit trailing zeroes in
+			// either UTC endpoint. Keep all other arguments intact.
 			norm := func(line string) string {
-				before, t, ok := strings.Cut(line, " --datestop ")
-				if !ok {
-					return line
-				}
-				stamp, after, _ := strings.Cut(t, " ")
-				for _, layout := range []string{fwDate, "2006-01-02T15:04", "2006-01-02T15", "2006-01-02"} {
-					if d, err := time.Parse(layout, stamp); err == nil {
-						return before + " --datestop " + d.Format(fwDate) + " " + after
+				args := strings.Split(line, " ")
+				for n, word := range args {
+					if (word != "--datestart" && word != "--datestop") || n+1 >= len(args) {
+						continue
+					}
+					for _, layout := range []string{fwDate, "2006-01-02T15:04", "2006-01-02T15", "2006-01-02"} {
+						if d, err := time.Parse(layout, args[n+1]); err == nil {
+							args[n+1] = d.Format(fwDate)
+							break
+						}
 					}
 				}
-				return line
+				return strings.Join(args, " ")
 			}
 			if norm(line) != norm(y.rules[i][j]) {
 				return false
