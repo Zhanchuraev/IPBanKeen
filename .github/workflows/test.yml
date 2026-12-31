@@ -1,0 +1,33 @@
+name: Test
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - run: go vet ./... && go test -race ./... && node --check web/app.js
+      - name: Verify the firewall in a disposable network namespace
+        run: |
+          go test -c -o ipbk.test
+          sudo unshare --net sh -ec '
+            ip link add testwan type dummy
+            ip link set testwan up
+            iptables --version
+            IPBK_NETNS_TEST=1 ./ipbk.test -test.run "^TestLinuxFirewallIntegration$" -test.v
+          ' | tee netfilter.log
+          grep -q '^--- PASS: TestLinuxFirewallIntegration' netfilter.log
+      - name: Check portable builds
+        run: |
+          export CGO_ENABLED=0 GOOS=linux GOMIPS=softfloat GOARM=7
+          for arch in arm64 mipsle arm amd64; do GOARCH=$arch go build -trimpath -o "ipbankeen-$arch" .; done

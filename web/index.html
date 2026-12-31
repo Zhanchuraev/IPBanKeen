@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#141e2e">
+  <title>IPBanKeen</title>
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <noscript>Для работы панели включите JavaScript.</noscript>
+  <div id="startup" role="status">Подключение к роутеру…</div>
+  <div id="auth" hidden>
+    <form id="login" method="post">
+      <div class="brand"><span data-icon="brand"></span>IPBanKeen</div>
+      <h1>Вход в панель</h1>
+      <label class="field"><span>Пароль администратора</span>
+        <input id="password" type="password" required autocomplete="current-password" maxlength="256">
+      </label>
+      <p class="error" id="login-error" role="alert"></p>
+      <button class="primary" type="submit">Войти</button>
+    </form>
+  </div>
+  <div id="app" hidden>
+    <header>
+      <button class="icon" data-action="menu" id="menu" aria-label="Меню" aria-expanded="false" aria-controls="sidebar" data-icon="menu"></button>
+      <a class="brand" href="#overview"><span data-icon="brand"></span>IPBanKeen</a>
+      <span class="product">Entware</span>
+      <div class="spacer"></div>
+      <span id="status"></span>
+      <button class="icon" data-action="refresh" data-icon="refresh" title="Обновить состояние" aria-label="Обновить состояние"></button>
+      <button class="icon" data-action="logout" data-icon="exit" title="Выйти" aria-label="Выйти"></button>
+    </header>
+    <button id="veil" aria-label="Закрыть меню" data-action="menu" tabindex="-1"></button>
+    <aside id="sidebar"><nav aria-label="Разделы"></nav><div id="version"></div></aside>
+    <main>
+      <div id="connection" role="alert" hidden></div>
+      <div id="failure" role="alert" hidden></div>
+      <div id="notice" role="alert" hidden></div>
+      <section id="page"></section>
+      <div id="savebar" hidden></div>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="modal-title">
+    <form id="editor" method="dialog">
+      <div class="heading"><h2 id="modal-title"></h2>
+        <button type="button" class="icon" data-action="close" aria-label="Закрыть" data-icon="close"></button>
+      </div>
+      <div id="fields"></div>
+      <p class="error" role="alert" id="modal-error"></p>
+      <div class="actions">
+        <button type="submit" class="primary" id="modal-ok">Добавить</button>
+        <button type="button" data-action="close">Отмена</button>
+      </div>
+    </form>
+  </dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>

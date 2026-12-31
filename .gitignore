@@ -1,0 +1,10 @@
+/dist/
+/ipbankeen
+/*.exe
+/*.test
+/state*.json*
+/panel-*.json
+*.key
+*.pem
+.env
+node_modules/
